@@ -56,9 +56,7 @@ def data_check(data, state="test"):
     return result
 
 
-def score_check(
-    simu_data, model_list, test_model_list, test_race_id_index_data, score_years=lib.test_years, upload=False
-):
+def score_check(simu_data, model_list, score_years=lib.test_years, upload=False):
     score = 0
     count = 0
     simu_predict_data = {}
@@ -75,11 +73,6 @@ def score_check(
     for i in range(0, len(model_list)):
         predict_data.append(model_list[i].predict(np.array(predict_use_data)))
 
-    for i in range(0, len(test_model_list)):
-        test_predict_data.append([])
-        for r in range(0, len(test_model_list[i])):
-            test_predict_data[-1].append(test_model_list[i][r].predict(np.array(predict_use_data)))
-
     for race_id in simu_data.keys():
         year = race_id[0:4]
         race_place_num = race_id[4:6]
@@ -92,10 +85,7 @@ def score_check(
             predict_score = 0
 
             for i in range(0, len(predict_data)):
-                if len(test_race_id_index_data) == 0 or not race_id in test_race_id_index_data[i]:
-                    predict_score += predict_data[i][c]
-                else:
-                    predict_score += test_predict_data[i][test_race_id_index_data[i][race_id]][c]
+                predict_score += predict_data[i][c]
 
             predict_score /= len(predict_data)
             predict_score = max(min(predict_score, all_horce_num), 1)

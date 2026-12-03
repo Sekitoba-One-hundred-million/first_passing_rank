@@ -5,6 +5,7 @@ import numpy as np
 import lightgbm as lgb
 from tqdm import tqdm
 from statistics import stdev
+from catboost import CatBoostRegressor, Pool
 
 import SekitobaLibrary as lib
 import SekitobaDataManage as dm
@@ -51,34 +52,63 @@ def lg_main(data, category_index_list, index=None):
         "device_type": "cuda",
     }
 
-    n_splits = 5
-    model_index_data = {}
-    test_model_list = []
-    n = int(len(data["race_id"]) / 5 + 1)
-
-    for i in range(0, n_splits):
-        s = int(n * i)
-        e = min(int(n * (i + 1)), len(data["race_id"]))
-        print(s, e)
-        use_race_id_list = data["race_id"][:s] + data["race_id"][e:]
-        use_teacher = data["teacher"][:s] + data["teacher"][e:]
-        use_answer = data["answer"][:s] + data["answer"][e:]
-        lgb_train = lgb.Dataset(np.array(use_teacher), np.array(use_answer), categorical_feature=category_index_list)
-        test_model = lgb.train(
-            params=lgbm_params, train_set=lgb_train, valid_sets=[lgb_train, lgb_vaild], num_boost_round=5000
-        )
-        test_model_list.append(test_model)
-
-        for race_id in use_race_id_list:
-            model_index_data[race_id] = i
-
     lgb_train = lgb.Dataset(
         np.array(data["teacher"]), np.array(data["answer"]), categorical_feature=category_index_list
     )
 
     bst = lgb.train(params=lgbm_params, train_set=lgb_train, valid_sets=[lgb_train, lgb_vaild], num_boost_round=5000)
 
-    return bst, test_model_list, model_index_data
+    return bst
+
+
+def cat_main(data, category_index_list, index=None):
+    params = {}
+
+    train_pool = Pool(
+        data=np.array(data["teacher"]),
+        label=np.array(data["answer"]),
+        # cat_features=category_index_list,
+    )
+    val_pool = Pool(
+        data=np.array(data["test_teacher"]),
+        label=np.array(data["test_answer"]),
+        # cat_features=category_index_list,
+    )
+
+    params = {}
+    # if os.path.isfile(CAT_BEST_PARAMS_FILE) and not index == None:
+    #    f = open(CAT_BEST_PARAMS_FILE, "r")
+    #    params = json.load(f)[index]
+    #    f.close()
+    # else:
+    #    params["learning_rate"] = 0.01
+    #    params["depth"] = 6
+    #    params["l2_leaf_reg"] = 175
+    #    params["random_strength"] = 25
+
+    params["learning_rate"] = 0.01
+    params["depth"] = 6
+    params["l2_leaf_reg"] = 175
+    params["random_strength"] = 25
+
+    cat_params = {
+        "task_type": "GPU",
+        "loss_function": "RMSE",
+        "eval_metric": "RMSE",
+        # "eval_metric": "NDCG:top=2",  # 評価したい順位に合わせて調整
+        "iterations": 20000,  # 大きめに設定してearly_stoppingで止める
+        "learning_rate": params["learning_rate"],
+        "depth": params["depth"],  # 4, 6, 8 で調整
+        "l2_leaf_reg": params["l2_leaf_reg"],  # 1.0 〜 10.0 で調整
+        "random_strength": params["random_strength"],
+        "bootstrap_type": "Bernoulli",
+        "subsample": 0.8,
+        "random_seed": 42,
+        "verbose": 200,
+    }
+    model = CatBoostRegressor(**cat_params)
+    model.fit(train_pool, eval_set=val_pool, early_stopping_rounds=50, verbose=300)
+    return model
 
 
 def importance_check(model):
@@ -108,19 +138,14 @@ def importance_check(model):
 
 def main(data, simu_data, state="test"):
     model_list = []
-    test_model_index_list = []
-    test_model_list = []
     category_index_list = lib.create_category_index(data["category"])
     learn_data = data_adjustment.data_check(data, state=state)
 
-    for i in range(0, 5):
-        model, test_model_data, model_index_data = lg_main(learn_data, category_index_list, index=i)
+    for i in range(0, 1):
+        # model = lg_main(learn_data, category_index_list, index=i)
+        model = cat_main(learn_data, category_index_list, index=i)
         model_list.append(model)
-        test_model_list.append(test_model_data)
-        test_model_index_list.append(model_index_data)
 
-    importance_check(model_list[0])
-    data_adjustment.score_check(
-        simu_data, model_list, test_model_list, test_model_index_list, score_years=lib.simu_years, upload=True
-    )
+    # importance_check(model_list[0])
+    data_adjustment.score_check(simu_data, model_list, score_years=lib.simu_years, upload=True)
     dm.pickle_upload(lib.name.model_name(), model_list)
