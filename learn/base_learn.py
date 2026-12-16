@@ -139,6 +139,7 @@ def importance_check(model):
 def main(data, simu_data, state="test"):
     model_list = []
     category_index_list = lib.create_category_index(data["category"])
+    lib.set_teacher_predict_data(data, ["pace", "first_up3"])
     learn_data = data_adjustment.data_check(data, state=state)
 
     for i in range(0, 1):

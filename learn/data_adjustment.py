@@ -37,7 +37,7 @@ def data_check(data, state="test"):
                 one_rank_count += 1
 
         for r in range(0, query):
-            current_data = data["teacher"][i][r]
+            current_data = lib.create_teacher_data_from_teacher_dict(data["teacher"][i][r])
             first_rank = int(data["answer"][i][r])
             horce_body = data["horce_body"][i][r]
             current_answer = first_rank
@@ -64,7 +64,7 @@ def score_check(simu_data, model_list, score_years=lib.test_years, upload=False)
 
     for race_id in simu_data.keys():
         for horce_id in simu_data[race_id].keys():
-            predict_use_data.append(simu_data[race_id][horce_id]["data"])
+            predict_use_data.append(lib.create_teacher_data_from_teacher_dict(simu_data[race_id][horce_id]["data"]))
 
     c = 0
     predict_data = []

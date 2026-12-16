@@ -30,8 +30,9 @@ class OnceData:
         self.trainer_data = ps.TrainerData()
         self.jockey_data = ps.JockeyData()
 
+        self.predict_data = {}
         self.predict_pace_data = dm.dl.data_get("predict_pace_data.pickle")
-        self.predict_first_up3_data = dm.dl.data_get("predict_first_up3.pickle")
+        self.predict_data[data_name.predict_first_up3] = dm.dl.data_get("predict_first_up3.pickle")
 
         self.stride_ablity = StrideAblity(self.race_data)
         self.race_high_level = RaceHighLevel()
@@ -52,9 +53,11 @@ class OnceData:
             "query": [],
             "year": [],
             "race_id": [],
+            "horce_id": [],
             "diff": [],
             "horce_body": [],
             "category": {},
+            "predict_key_index": {},
         }
         self.data_name_read()
 
@@ -72,31 +75,6 @@ class OnceData:
             f.write(name + "\n")
 
         f.close()
-
-    def data_list_create(self, data_dict):
-        result = []
-        name_list = sorted(list(data_dict.keys()))
-
-        for data_name in name_list:
-            if data_dict[data_name] == lib.escapeValue:
-                result.append(math.nan)
-            else:
-                result.append(round(data_dict[data_name], 3))
-
-        if len(self.write_data_list) == 0:
-            self.write_data_list = copy.deepcopy(name_list)
-
-        return result
-
-    def division(self, score, d):
-        if score < 0:
-            score *= -1
-            score /= d
-            score *= -1
-        else:
-            score /= d
-
-        return int(score)
 
     def clear(self):
         dm.dl.data_clear()
@@ -442,15 +420,6 @@ class OnceData:
                     predict_netkeiba_deployment = t
                     break
 
-            predict_first_up3 = lib.escapeValue
-            predict_first_up3_stand = lib.escapeValue
-            predict_first_up3_index = lib.escapeValue
-
-            if race_id in self.predict_first_up3_data and horce_id in self.predict_first_up3_data[race_id]:
-                predict_first_up3 = self.predict_first_up3_data[race_id][horce_id]["score"]
-                predict_first_up3_index = self.predict_first_up3_data[race_id][horce_id]["index"]
-                predict_first_up3_stand = self.predict_first_up3_data[race_id][horce_id]["stand"]
-
             category_data = []
             t_instance = {}
             t_instance[data_name.all_horce_num] = cd.all_horce_num()
@@ -632,19 +601,19 @@ class OnceData:
             category_data.append(data_name.predict_netkeiba_deployment)
             t_instance[data_name.change_before_dist] = getHorceData.get_change_before_dist()
             category_data.append(data_name.change_before_dist)
-            t_instance[data_name.predict_first_up3] = predict_first_up3
-            t_instance[data_name.predict_first_up3_index] = predict_first_up3_index
-            t_instance[data_name.predict_first_up3_stand] = predict_first_up3_stand
             t_instance.update(getHorceData.getPredictPace(predict_pace))
             t_instance.update(lib.horce_teacher_analyze(current_race_data, t_instance, count))
+
+            for key in self.predict_data.keys():
+                t_instance.update(getHorceData.get_predict_data(self.predict_data[key], race_id, horce_id, key))
 
             for judge_key in judgement_data.keys():
                 t_instance[judge_key] = judgement_data[judge_key]
 
-            t_list = self.data_list_create(t_instance)
+            # t_list = self.data_list_create(t_instance)
             lib.dic_append(self.simu_data, race_id, {})
             self.simu_data[race_id][horce_id] = {}
-            self.simu_data[race_id][horce_id]["data"] = t_list
+            self.simu_data[race_id][horce_id]["data"] = t_instance
             self.simu_data[race_id][horce_id]["answer"] = {
                 "first_passing_rank": first_passing_rank,
                 "race_id": race_id,
@@ -655,15 +624,17 @@ class OnceData:
 
             answer_horce_body.append(answer_corner_horce_body)
             answer_data.append(first_passing_rank)
-            teacher_data.append(t_list)
+            teacher_data.append(t_instance)
 
         if not len(answer_data) == 0:
             self.result["answer"].append(answer_data)
             self.result["teacher"].append(teacher_data)
             self.result["year"].append(getHorceData.year)
             self.result["race_id"].append(race_id)
+            self.result["horce_id"].append(horce_id_list)
             self.result["horce_body"].append(answer_horce_body)
             self.result["query"].append({"q": len(answer_data), "year": getHorceData.year})
 
         if len(self.result["category"]) == 0:
+            self.result["predict_key_index"] = getHorceData.predict_key_list
             self.result["category"] = category_data
